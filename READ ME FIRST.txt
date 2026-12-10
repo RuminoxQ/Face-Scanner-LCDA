@@ -1,0 +1,55 @@
+MOBILE LCDA LAUNCH - OFFLINE VERSION
+====================================
+Works with no internet. Everything (video, sound, fonts, face detection) is inside this folder.
+
+HOW TO START
+ 1. Copy this WHOLE folder to the computer (or run it from the pendrive). If you got a zip, extract it first -
+    do not run it from inside the zip.
+ 2. Windows: double-click  "Start (Windows).bat"
+    Mac:     double-click  "Start (Mac).command"
+              (first time only: right-click it > Open > Open, because macOS checks files from the internet)
+ 3. Plug the webcam in BEFORE starting. Chrome (or Edge) must be installed.
+ 4. It opens full screen and the camera starts by itself. Stand in front of the camera to begin.
+
+PHONE REMOTE CONTROL (optional, needs Python 3 on the computer)
+ Python 3 is free from https://www.python.org/downloads/  (Windows: tick "Add python.exe to PATH" in the installer.
+ Mac: if it is not installed, macOS offers to install the developer tools the first time - say yes.)
+ With Python installed, the Start file also runs a small server (a black window that must stay open) and the page opens
+ with remote control on. If Python is missing, the show still runs - just without the remote.
+  1. Put the phone on the SAME Wi-Fi as the computer (or turn on the phone's hotspot and join the computer to it).
+     No internet is needed, only that they are on the same network.
+  2. Find the phone address: it is printed in the black server window, saved in "remote-address.txt", and shown on the
+     show screen when you press the I key. It looks like  http://192.168.1.23:8765/remote
+  3. Open that address in the phone's browser. Big buttons:
+       START NOW       runs the scan and launch scene right away, even if nobody is in front of the camera
+       Restart         back to the waiting screen (same as Space)
+       Replay launch   plays the launch video again
+       Hold walk-up    stops the camera starting the show by itself; press again to release
+       Sound / - +     mute and volume
+     The top box shows what the screen is doing and whether the camera is on.
+ First time on Windows: a Windows Firewall box asks if Python may talk on networks. Tick "Private networks" and Allow,
+ otherwise the phone cannot connect.
+ Safety: anyone on the same Wi-Fi who knows the address can press the buttons. To require a PIN, add  --pin 1234  after
+ "server.py" in the Start file.
+
+TO QUIT / RESTART
+ - Quit the full-screen window:  Windows Alt+F4   |   Mac Command+Q
+ - After the launch scene, press the SPACE bar to go back to the start.
+
+IF YOU DO NOT USE THE LAUNCHER
+ You can open index.html directly in Chrome. It will work, but Chrome will ask for camera permission each
+ time and the sound only starts after you press a key or click once.
+
+FILES
+ server.py + remote.html are the remote control; the rest is the show. The page also works without them.
+
+USEFUL TIPS (add to the end of the address, e.g. index.html?mute)
+ ?mute        no sound
+ ?vol=0.6     quieter
+ ?tap         tap the circle to start instead of walk-up
+ ?debug       show detection numbers on screen (for setting up the camera)
+ ?scene       old painted background instead of the videos
+ M key        mute / unmute while running
+
+TV: smart-TV browsers usually cannot open local files or use a USB webcam. Plug a laptop or mini PC into the TV
+with HDMI and run this on it.

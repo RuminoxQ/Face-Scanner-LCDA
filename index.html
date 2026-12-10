@@ -259,6 +259,7 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
 
 <script>(function(){var d=document.createElement("div");d.style.cssText="display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden";d.appendChild(document.createElement("i"));d.appendChild(document.createElement("i"));document.documentElement.appendChild(d);var ok=d.scrollHeight===1;document.documentElement.removeChild(d);if(!ok)document.documentElement.className+=" nogap";if(!Promise.prototype.finally)Promise.prototype.finally=function(f){return this.then(function(v){return Promise.resolve(f()).then(function(){return v})},function(e){return Promise.resolve(f()).then(function(){throw e})})};})();</script>
 <script src="vendor/face-api.compat.js"></script>
+<script src="vendor/model-embedded.js"></script>
 <script>
 (function () {
   'use strict';
@@ -290,7 +291,7 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
     clearMs: 1500       // after a launch, the camera must see nobody for this long before it will start again
   };
   // walk-up mode is the default. Add ?tap to the address to go back to tap-the-circle.
-  var AUTO = !/[?&]tap\b/.test(location.search);
+  var AUTO = !/[?&]tap\b/.test(location.search), HOLD = false;
   var DEBUG = /[?&]debug\b/.test(location.search), ym = location.search.match(/[?&]yaw=([0-9.]+)/);
   (function () { var m = location.search.match(/[?&]still=([0-9.]+)/); if (m) CFG.stillMove = +m[1]; })();   // ?debug shows the live head-turn value; ?yaw=0.12 changes the limit
   if (ym) CFG.maxYaw = +ym[1];
@@ -327,7 +328,7 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
     };
   })();
   Vid.stage('idle');
-  function setStage(s) { var prev = stage; stage = s; app.setAttribute('data-stage', s); if (s !== prev) Vid.stage(s); }
+  function setStage(s) { var prev = stage; stage = s; app.setAttribute('data-stage', s); if (s !== prev) Vid.stage(s); if (window.__rep) window.__rep(); }
   function clearT(k) { if (timers[k]) { clearInterval(timers[k]); clearTimeout(timers[k]); timers[k] = null; } }
   function clearAll() { Object.keys(timers).forEach(clearT); }
   function el(tag, cls, style, ns) {
@@ -592,14 +593,24 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
   }
 
   /* ---------- face detection ---------- */
+  // Loads a model from vendor/model over http(s); when that is not possible (page opened straight from a drive / offline package) it uses the copy embedded in vendor/model-embedded.js
+  async function loadNet(net, key) {
+    var files = { tiny: 'vendor/model', lm: 'vendor/model' };
+    if (location.protocol !== 'file:') { try { await net.loadFromUri(files[key]); return; } catch (e) { if (!window.__FA_MODELS) throw e; } }
+    var m = window.__FA_MODELS && window.__FA_MODELS[key];
+    if (!m) throw new Error('model missing');
+    var bin = atob(m.b64), buf = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    net.loadFromWeightMap(faceapi.tf.io.decodeWeights(buf.buffer, m.specs));
+  }
   function ensureModel() {
     if (modelPromise) return modelPromise;
     modelPromise = (async function () {
       if (!window.faceapi) throw new Error('detector missing');
       try { await faceapi.tf.setBackend('webgl'); } catch (e) {}
       await faceapi.tf.ready();
-      await faceapi.nets.tinyFaceDetector.loadFromUri('vendor/model');
-      if (/[?&]turn\b/.test(location.search)) { try { await faceapi.nets.faceLandmark68TinyNet.loadFromUri('vendor/model'); lmOK = true; } catch (e) { lmOK = false; } }   // head-turn check is off (any face counts); add ?turn to the address to switch it back on
+      await loadNet(faceapi.nets.tinyFaceDetector, 'tiny');
+      if (/[?&]turn\b/.test(location.search)) { try { await loadNet(faceapi.nets.faceLandmark68TinyNet, 'lm'); lmOK = true; } catch (e) { lmOK = false; } }   // head-turn check is off (any face counts); add ?turn to the address to switch it back on
       detectOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.35 });
     })();
     modelPromise.catch(function () { modelPromise = null; });
@@ -754,7 +765,8 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
     }
     ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) { window.addEventListener(ev, unlock, { capture: true, passive: true }); });
     try { if (AC) { ctx = new AC(); if (ctx.state === 'running') unlocked = true; else setTimeout(function () { if (!unlocked) showHint(true); }, 600); } } catch (e) {}
-    return { play: play, stop: stop, stopFx: stopFx, pauseFx: pauseFx, resumeFx: resumeFx, greetDone: function () { return !greeting; }, toggle: function () { muted = !muted; if (muted) stop(); if (window.__vidRefresh) window.__vidRefresh(); }, audible: function () { return unlocked && !muted; }, vol: function () { return vol; } };
+    return { play: play, stop: stop, stopFx: stopFx, pauseFx: pauseFx, resumeFx: resumeFx, greetDone: function () { return !greeting; }, toggle: function () { muted = !muted; if (muted) stop(); if (window.__vidRefresh) window.__vidRefresh(); }, audible: function () { return unlocked && !muted; }, vol: function () { return vol; }, isMuted: function () { return muted; },
+      setVol: function (v) { vol = Math.max(0, Math.min(1, +v || 0)); fxv = vol * 0.7; Object.keys(clips).forEach(function (n) { try { clips[n].volume = n === 'scanning' ? fxv : n === 'ident' ? vol * 0.6 : vol; } catch (e) {} }); if (window.__vidRefresh) window.__vidRefresh(); } };
   })();
   if (window.__vidRefresh) window.__vidRefresh();
 
@@ -776,6 +788,7 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
         else clearSince = 0;
         watchSince = 0; return;
       }
+      if (HOLD) { watchSince = 0; return; }                 // walk-up is on hold (remote control)
       if (big >= CFG.approachFace && bigBox) {
         var cx = bigBox.x + bigBox.width / 2, cy = bigBox.y + bigBox.height / 2, w = bigBox.width;
         if (!watchSince || (CFG.stillMs > 0 && (!stillRef || Math.sqrt((cx - stillRef.cx) * (cx - stillRef.cx) + (cy - stillRef.cy) * (cy - stillRef.cy)) / stillRef.w > CFG.stillMove || Math.abs(w - stillRef.w) / stillRef.w > CFG.stillMove))) {
@@ -936,6 +949,46 @@ html:not(.oldscene) .denied h2,html:not(.oldscene) .denied p{color:#E8FFF0}
     if (e.code === 'Space' || e.key === ' ' || e.keyCode === 32 || ((e.key === 'Enter' || e.keyCode === 13) && stage === 'reveal')) { if (stage === 'reveal') e.preventDefault(); restartIfDone(); }
     if (e.key === 'm' || e.key === 'M') Voice.toggle();
   });
+
+
+  /* ---------- remote control (only when served by server.py and opened with ?remote) ----------
+     A phone on the same Wi-Fi opens http://<this computer>:8765/remote and sends commands; this page listens and reports its state back.
+     Press I on this screen to see the address. */
+  (function () {
+    if (location.protocol.indexOf('http') !== 0 || !/[?&]remote\b/.test(location.search) || !window.EventSource) return;
+    var infoEl = null;
+    function post(path, obj) { try { fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) }).catch(function () {}); } catch (e) {} }
+    var repT = 0;
+    window.__rep = function () { clearTimeout(repT); repT = setTimeout(report, 60); };
+    function report() { post('/api/state', { stage: stage, hold: HOLD, muted: Voice.isMuted(), vol: Math.round(Voice.vol() * 100), cam: camLive(), t: Date.now() }); }
+    setInterval(report, 2000);
+    function forceStart() {
+      if (!(stage === 'idle' || stage === 'position' || stage === 'denied' || stage === 'starting')) return;
+      clearAll(); beginPosition(); clearT('detect'); scanner.classList.add('has'); faceOK = true; beginScan();
+    }
+    function run(m) {
+      if (m.cmd === 'start') forceStart();
+      else if (m.cmd === 'restart') { reset(); }
+      else if (m.cmd === 'hold') { HOLD = (m.v === undefined) ? !HOLD : !!m.v; }
+      else if (m.cmd === 'mute') { Voice.toggle(); }
+      else if (m.cmd === 'vol') { Voice.setVol(m.v / 100); }
+      else if (m.cmd === 'replay') { clearAll(); Voice.stop(); Voice.stopFx(); canRestart = false; startEnergy(); }
+      report();
+    }
+    var es = new EventSource('/api/events');
+    es.onmessage = function (e) { try { run(JSON.parse(e.data)); } catch (x) {} };
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'i' && e.key !== 'I') return;
+      if (infoEl) { infoEl.remove(); infoEl = null; return; }
+      fetch('/api/info').then(function (r) { return r.json(); }).then(function (d) {
+        infoEl = document.createElement('div');
+        infoEl.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99;background:rgba(0,20,10,.92);color:#E8FFF0;padding:28px 40px;border-radius:18px;font:600 24px/1.5 system-ui,sans-serif;text-align:center;border:1px solid #4ADE80';
+        infoEl.innerHTML = 'Phone remote control<br><span style="font-size:34px;color:#86EFAC">' + d.urls.join('<br>') + '</span><br><span style="font-size:15px;opacity:.7">Press I to close</span>';
+        document.body.appendChild(infoEl);
+      }).catch(function () {});
+    });
+    report();
+  })();
 
   // start loading the detector right away so the first scan is quick
   ensureModel().catch(function () {});
